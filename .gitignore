@@ -1,0 +1,14 @@
+.env
+DEPLOYMENT_DETAILS.md
+__pycache__/
+*.pyc
+.venv/
+wallet/
+oci_wallet/
+*.pem
+*.sso
+*.p12
+ewallet.*
+cwallet.sso
+tnsnames.ora
+sqlnet.ora
