@@ -1,2 +1,17 @@
+[project]
+name = "expense-auditor-api"
+version = "3.0.0"
+description = "Agentic AI expense compliance and read-only Oracle SQL analytics API"
+requires-python = ">=3.11"
+dependencies = [
+    "oracledb==1.4.2",
+    "fastapi>=0.110.0",
+    "uvicorn>=0.27.0",
+    "google-genai>=1.0.0",
+    "python-dotenv>=1.0.0",
+    "pydantic>=2.0.0",
+    "python-multipart>=0.0.9",
+]
+
 [tool.vercel]
 entrypoint = "api:app"
