@@ -10,9 +10,12 @@ Swagger UI:
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import config
@@ -33,6 +36,10 @@ app = FastAPI(
         "Oracle SQL Analytics (Oracle 11g Thick / OCI Cloud Thin + Gemini)."
     ),
 )
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 # ── API Request / Response Models ────────────────────────────
@@ -83,9 +90,18 @@ class AnalystQueryResponse(BaseModel):
 
 # ── Endpoints ────────────────────────────────────────────────
 
-@app.get("/", tags=["System"])
-def root() -> dict[str, Any]:
-    """Service landing endpoint for Vercel & health probes."""
+@app.get("/", include_in_schema=False)
+def serve_dashboard() -> FileResponse:
+    """Serve the interactive ExpenseAuditor dark-glassmorphism dashboard."""
+    index_path = STATIC_DIR / "index.html"
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Dashboard static/index.html not found.")
+    return FileResponse(str(index_path))
+
+
+@app.get("/api/v1/info", tags=["System"])
+def api_info() -> dict[str, Any]:
+    """Service metadata & route index JSON."""
     return {
         "service":       "ExpenseAuditor AI API",
         "version":       app.version,

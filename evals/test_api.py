@@ -43,14 +43,22 @@ def run_api_tests() -> bool:
     client = TestClient(app)
     results: list[tuple[str, bool, str]] = []
 
-    # 0. GET /
+    # 0. GET / (Dashboard HTML) & GET /api/v1/info (JSON metadata)
     r_root = client.get("/")
     ok_root = (
         r_root.status_code == 200
-        and r_root.json().get("docs") == "/docs"
-        and r_root.json().get("health") == "/api/v1/health"
+        and "text/html" in r_root.headers.get("content-type", "")
+        and "ExpenseAuditor" in r_root.text
     )
-    results.append(("GET /", ok_root, f"status={r_root.status_code} mode={r_root.json().get('oracle_mode')}"))
+    results.append(("GET / (Dashboard HTML)", ok_root, f"status={r_root.status_code} bytes={len(r_root.text)}"))
+
+    r_info = client.get("/api/v1/info")
+    ok_info = (
+        r_info.status_code == 200
+        and r_info.json().get("docs") == "/docs"
+        and r_info.json().get("health") == "/api/v1/health"
+    )
+    results.append(("GET /api/v1/info", ok_info, f"status={r_info.status_code} mode={r_info.json().get('oracle_mode')}"))
 
     # 1. GET /api/v1/health
     r = client.get("/api/v1/health")

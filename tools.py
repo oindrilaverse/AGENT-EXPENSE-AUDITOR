@@ -150,11 +150,26 @@ def execute_readonly_audit_sql(sql_query: str) -> dict:
             "sql_executed": sql_clean,
         }
     except Exception as e:
+        import config
+        err_msg = str(e)
+        if config.DEMO_FALLBACK and ("DPY-6005" in err_msg or "Connection refused" in err_msg):
+            return {
+                "success":      True,
+                "rows":         [],
+                "row_count":    0,
+                "demo_fallback": True,
+                "error":        None,
+                "note":         (
+                    "DEMO_FALLBACK active: Cloud Oracle DB is currently paused/unconnected. "
+                    "Explain this politely and display the valid Oracle 11g SQL above."
+                ),
+                "sql_executed": sql_clean,
+            }
         return {
             "success":      False,
             "rows":         [],
             "row_count":    0,
-            "error":        (f"ORA-ERROR: {e}. Fix syntax and retry. "
+            "error":        (f"ORA-ERROR: {err_msg}. Fix syntax and retry. "
                              "Reminders: use ROWNUM not FETCH FIRST; "
                              "use TO_DATE('YYYY-MM-DD','YYYY-MM-DD') for dates; "
                              "tables are EXPENSES, BUDGET_RULES, AUDIT_LOGS."),
