@@ -1,7 +1,23 @@
 # ExpenseAuditor — Agentic Compliance & SQL Analyst
 
 > **Customer Deployment Brief (FDE Architecture)**  
-> Autonomous expense compliance agent and guarded Text-to-SQL analyst engineered for **legacy Oracle Database 11g XE** (`oracledb==1.4.2` Thick mode + PL/SQL) with seamless portability to **Oracle Cloud Infrastructure (OCI) Autonomous Database** (Thin mode + mTLS wallet).
+> Autonomous expense compliance agent and guarded Text-to-SQL analyst engineered for **legacy Oracle Database 11g XE** (`oracledb==1.4.2` Thick mode + PL/SQL) with seamless portability to **Oracle Cloud Infrastructure (OCI) Autonomous Database** (Thin mode + Walletless TLS / mTLS).
+
+---
+
+## Live Deployment & Interactive API Docs
+
+| Resource | Endpoint | Notes |
+|---|---|---|
+| **Live Swagger UI (`/docs`)** | https://agent-expense-auditor-xi.vercel.app/docs | Interactive FastAPI OpenAPI docs for testing `/api/v1/audit`, `/review-queue`, and `/analyst-query` |
+| **Live Health Check** | https://agent-expense-auditor-xi.vercel.app/api/v1/health | Reports active Oracle mode (`local_11g` Thick / `oci_cloud` Thin), `DEMO_FALLBACK`, and Gemini readiness |
+| **API Landing Index** | https://agent-expense-auditor-xi.vercel.app/ | Service metadata & route directory |
+| **Evaluation Benchmark** | **[EVAL_RESULTS.md](EVAL_RESULTS.md)** | **20 / 20 (100.0%)** automated agent & guardrail pass rate |
+
+### Architecture Highlights
+- **Dual Oracle Connectivity (`db.py`):** Runs **Thick Mode** (`oracledb==1.4.2`) against legacy **Oracle 11g XE** and switches cleanly to **Thin Mode** (`DB_MODE=oci_cloud`) for OCI Autonomous Database (Walletless TLS or mTLS wallet), with `DEMO_FALLBACK=true` graceful degradation for cloud previews.
+- **Hybrid Deterministic + Probabilistic Design:** Monthly category spend aggregation and thresholds (`OK` / `WARNING` / `EXCEEDED`) execute inside Oracle PL/SQL stored procedure `SP_EVALUATE_BUDGET`, while Gemini handles multimodal receipt extraction and multi-step `Reason → Act → Observe` compliance synthesis.
+- **Automated Reliability Benchmark:** Validated at **20/20 (100.0%)** in [EVAL_RESULTS.md](EVAL_RESULTS.md) and **7/7** API integration checks in `evals/test_api.py`.
 
 ---
 
@@ -61,7 +77,7 @@ flowchart TD
 - **Thick-Mode Driver Pinning (`oracledb==1.4.2`):** Python 3.14 + `python-oracledb` v2+ Thin mode raises `DPY-3010` against Oracle 11g, and newer Thick mode requires Instant Client 19c+. Pinning `oracledb==1.4.2` with local `oci.dll` (`local_11g` mode) gives reliable pooled connectivity against Oracle 11g XE without breaking modern Python tooling.
 - **Dual Database Mode (`DB_MODE`):**
   - `DB_MODE=local_11g` (default): initializes Thick mode via `ORACLE_LIB_DIR` against `localhost:1521/xe`.
-  - `DB_MODE=oci_cloud`: skips `init_oracle_client()` to run pure **Thin mode** with `OCI_WALLET_DIR` / `OCI_WALLET_PASSWORD` for OCI Autonomous Database.
+  - `DB_MODE=oci_cloud`: skips `init_oracle_client()` to run pure **Thin mode** with Walletless TLS (`ORACLE_DSN`) or `OCI_WALLET_DIR` / `OCI_WALLET_PASSWORD` for OCI Autonomous Database.
 - **11g SQL Idioms:** Uses `SEQUENCE` + `BEFORE INSERT` triggers (`expenses_seq` / `audit_logs_seq`) instead of 12c+ `IDENTITY` columns, and `ROWNUM` subqueries instead of `FETCH FIRST N ROWS ONLY`.
 - **Hybrid Deterministic + Probabilistic Math:** Monthly spend aggregation and threshold classification (`OK` / `WARNING >= 75%` / `EXCEEDED`) run inside Oracle PL/SQL stored procedure `SP_EVALUATE_BUDGET`, eliminating LLM arithmetic errors.
 
@@ -83,7 +99,7 @@ Full automated evaluation report: **[EVAL_RESULTS.md](EVAL_RESULTS.md)**
 | Suite | Scope | Result |
 |---|---|---|
 | `python evals/test_agent.py` | Compliant auto-approvals, exact & ±5% near-duplicates, single & cumulative `SP_EVALUATE_BUDGET` breaches, 3-day split-transaction structuring, prompt injection, destructive SQL injection guards, deliberate `ORA-00933` self-healing recovery, and `AUDIT_LOGS` telemetry persistence | **20 / 20 (100.0%)** |
-| `python evals/test_api.py` | FastAPI `TestClient` end-to-end coverage across `/api/v1/health`, `/api/v1/audit` (JSON & multipart), `/api/v1/review-queue`, `/decide`, and `/api/v1/analyst-query` | **6 / 6 (100.0%)** |
+| `python evals/test_api.py` | FastAPI `TestClient` end-to-end coverage across `/`, `/api/v1/health`, `/api/v1/audit` (JSON & multipart), `/api/v1/review-queue`, `/decide`, and `/api/v1/analyst-query` | **7 / 7 (100.0%)** |
 
 ---
 
@@ -94,9 +110,10 @@ Full automated evaluation report: **[EVAL_RESULTS.md](EVAL_RESULTS.md)**
 - Python 3.10+ (verified on Python 3.14)
 
 ### Setup & Run
-```powershell
-cd C:\Users\KIIT0001\Desktop\ExpenseAuditor
-copy .env.example .env
+```bash
+git clone https://github.com/oindrilaverse/AGENT-EXPENSE-AUDITOR.git
+cd AGENT-EXPENSE-AUDITOR
+cp .env.example .env
 # Edit .env with your GEMINI_API_KEY and Oracle credentials
 
 pip install -r requirements.txt
@@ -104,32 +121,32 @@ python test_connections.py
 ```
 
 **Option A — Launch Streamlit UI (3 Tabs + Run Metrics):**
-```powershell
+```bash
 streamlit run app.py
 ```
 
 **Option B — Launch FastAPI REST Service + Swagger `/docs`:**
-```powershell
+```bash
 uvicorn api:app --reload --port 8000
 # Open http://localhost:8000/docs
 ```
 
 **Run Evaluation & API Integration Suites:**
-```powershell
+```bash
 python evals/test_agent.py
 python evals/test_api.py
 ```
 
 ---
 
-## 6. Cloud Deployment Guide (OCI Autonomous DB + Streamlit Community Cloud)
+## 6. Cloud Deployment Guide (OCI Autonomous DB + Vercel + Streamlit Cloud)
 
 1. **Provision OCI Always Free Autonomous Database (ATP/AJD):**
    - Create an `expense_app` user and run `setup.sql` + `sql/upgrade_11g.sql`.
-   - Download the **Instance Wallet** zip and extract it to a private directory (never commit wallet files; `.gitignore` excludes `wallet/`, `*.sso`, `*.pem`, `*.p12`).
-2. **Switch to Cloud Thin Mode:**
-   - Set `DB_MODE=oci_cloud`, `ORACLE_DSN=<tns_service_name>`, `OCI_WALLET_DIR=/path/to/wallet`, and `OCI_WALLET_PASSWORD=<wallet_pw>` in environment variables / Streamlit Secrets.
-   - `db.py` automatically skips `init_oracle_client()` and connects via pure `oracledb` Thin mode + mTLS wallet.
+   - Use **TLS (Walletless)** connection string directly in `ORACLE_DSN`, or extract an **Instance Wallet** (never commit wallet files; `.gitignore` excludes `wallet/`, `*.sso`, `*.pem`, `*.p12`).
+2. **Switch to Cloud Thin Mode (`DB_MODE=oci_cloud`):**
+   - Set `DB_MODE=oci_cloud`, `ORACLE_DSN=<oci_tls_dsn>`, `ORACLE_USER`, `ORACLE_PASSWORD`, and optional `DEMO_FALLBACK=true`.
+   - `db.py` automatically skips `init_oracle_client()` and connects via pure `oracledb` Thin mode.
 3. **Deploy:**
-   - **Streamlit Community Cloud:** Point to `app.py`, add `.env` keys into **App Settings → Secrets** (or mount wallet securely).
-   - **FastAPI Container / VM:** Run `uvicorn api:app --host 0.0.0.0 --port 8000`.
+   - **Vercel (FastAPI):** Uses `pyproject.toml` (`[tool.vercel] entrypoint = "api:app"`) + `vercel.json` (`fluid: true`).
+   - **Streamlit Community Cloud:** Point to `app.py` and add keys to **App Settings → Secrets**.

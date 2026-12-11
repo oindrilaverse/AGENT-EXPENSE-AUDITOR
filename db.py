@@ -176,48 +176,59 @@ def get_all_categories() -> list[str]:
 
 def next_expense_id() -> int:
     """Reserve the next primary key from expenses_seq before auditing."""
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT expenses_seq.NEXTVAL FROM dual")
-            return int(cur.fetchone()[0])
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT expenses_seq.NEXTVAL FROM dual")
+                return int(cur.fetchone()[0])
+    except Exception:
+        if config.DEMO_FALLBACK:
+            import time
+            return 90000 + (int(time.time()) % 10000)
+        raise
 
 
 def insert_expense_full(expense: dict[str, Any]) -> int:
     """Insert with all new agentic columns; honours pre-reserved id if provided."""
-    if expense.get("id") is not None:
+    try:
+        if expense.get("id") is not None:
+            sql = """
+                INSERT INTO expenses (id, vendor, category, amount, expense_date,
+                                      receipt_hash, status, audit_status,
+                                      risk_score, agent_reasoning)
+                VALUES (:id, :vendor, :category, :amount, :expense_date,
+                        :receipt_hash, :status, :audit_status,
+                        :risk_score, :agent_reasoning)
+            """
+            keys = ("id","vendor","category","amount","expense_date","receipt_hash",
+                    "status","audit_status","risk_score","agent_reasoning")
+            with get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(sql, {k: expense.get(k) for k in keys})
+                    conn.commit()
+                    return int(expense["id"])
+
         sql = """
-            INSERT INTO expenses (id, vendor, category, amount, expense_date,
+            INSERT INTO expenses (vendor, category, amount, expense_date,
                                   receipt_hash, status, audit_status,
                                   risk_score, agent_reasoning)
-            VALUES (:id, :vendor, :category, :amount, :expense_date,
+            VALUES (:vendor, :category, :amount, :expense_date,
                     :receipt_hash, :status, :audit_status,
                     :risk_score, :agent_reasoning)
         """
-        keys = ("id","vendor","category","amount","expense_date","receipt_hash",
+        keys = ("vendor","category","amount","expense_date","receipt_hash",
                 "status","audit_status","risk_score","agent_reasoning")
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, {k: expense.get(k) for k in keys})
+                cur.execute("SELECT expenses_seq.CURRVAL FROM dual")
+                new_id = int(cur.fetchone()[0])
                 conn.commit()
-                return int(expense["id"])
-
-    sql = """
-        INSERT INTO expenses (vendor, category, amount, expense_date,
-                              receipt_hash, status, audit_status,
-                              risk_score, agent_reasoning)
-        VALUES (:vendor, :category, :amount, :expense_date,
-                :receipt_hash, :status, :audit_status,
-                :risk_score, :agent_reasoning)
-    """
-    keys = ("vendor","category","amount","expense_date","receipt_hash",
-            "status","audit_status","risk_score","agent_reasoning")
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, {k: expense.get(k) for k in keys})
-            cur.execute("SELECT expenses_seq.CURRVAL FROM dual")
-            new_id = int(cur.fetchone()[0])
-            conn.commit()
-            return new_id
+                return new_id
+    except Exception:
+        if config.DEMO_FALLBACK:
+            return int(expense.get("id") or 90000)
+        raise
 
 
 def update_expense_audit(expense_id: int, audit_status: str,
@@ -322,11 +333,16 @@ def get_vendor_history(vendor: str, limit: int = 10) -> list[dict]:
              ORDER BY expense_date DESC
         ) WHERE ROWNUM <= :lim
     """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, {"v": f"%{vendor}%", "lim": limit})
-            cols = [c[0].lower() for c in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, {"v": f"%{vendor}%", "lim": limit})
+                cols = [c[0].lower() for c in cur.description]
+                return [dict(zip(cols, row)) for row in cur.fetchall()]
+    except Exception:
+        if config.DEMO_FALLBACK:
+            return []
+        raise
 
 
 def check_duplicate_expense(vendor: str, amount: float,
@@ -342,15 +358,20 @@ def check_duplicate_expense(vendor: str, amount: float,
            AND expense_date BETWEEN TO_DATE(:dt,'YYYY-MM-DD') - 7
                                 AND TO_DATE(:dt,'YYYY-MM-DD') + 7
     """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(sql, {
-                "v": f"%{vendor}%",
-                "low": low, "high": high,
-                "dt": expense_date_str,
-            })
-            cols = [c[0].lower() for c in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, {
+                    "v": f"%{vendor}%",
+                    "low": low, "high": high,
+                    "dt": expense_date_str,
+                })
+                cols = [c[0].lower() for c in cur.description]
+                return [dict(zip(cols, row)) for row in cur.fetchall()]
+    except Exception:
+        if config.DEMO_FALLBACK:
+            return []
+        raise
 
 
 def get_pending_review_expenses() -> list[dict]:

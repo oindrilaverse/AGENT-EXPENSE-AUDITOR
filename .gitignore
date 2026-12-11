@@ -1,5 +1,6 @@
 .env
 DEPLOYMENT_DETAILS.md
+PORTFOLIO_AND_LINKEDIN.md
 __pycache__/
 *.pyc
 .venv/
