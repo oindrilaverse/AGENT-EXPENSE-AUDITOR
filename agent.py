@@ -180,7 +180,7 @@ def parse_receipt_text(
     for fence in ("```json", "```"):
         text = text.replace(fence, "")
     text = text.strip()
-    data = json.loads(text)
+    data = json.loads(text, strict=False)
     if not data.get("notes"):
         data["notes"] = raw_text[:500]
     return ExtractedExpense(**data)
@@ -205,7 +205,7 @@ def parse_receipt_image(
     text = resp.text.strip()
     for fence in ("```json", "```"):
         text = text.replace(fence, "")
-    data = json.loads(text.strip())
+    data = json.loads(text.strip(), strict=False)
     return ExtractedExpense(**data)
 
 
@@ -420,7 +420,7 @@ def run_audit_agent(
                     clean = clean.replace(f, "")
                 start = clean.find("{")
                 end   = clean.rfind("}") + 1
-                verdict_data = json.loads(clean[start:end])
+                verdict_data = json.loads(clean[start:end], strict=False)
                 verdict = AuditVerdict(**verdict_data)
             except Exception:
                 verdict = AuditVerdict(
